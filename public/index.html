@@ -12,9 +12,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 160px,#2
 main{max-width:460px;margin:auto;padding:20px}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 h1{font-size:1.2rem;letter-spacing:1px}
-h2{font-size:2.2rem;line-height:1.2;text-align:center;margin:8px 0 28px}
-.logo{display:block;width:170px;margin:24px auto 8px;filter:drop-shadow(0 0 18px #7ee8fa);animation:float 3s ease-in-out infinite}
-@keyframes float{50%{transform:translateY(-10px)}}
+h2{font-size:2.2rem;line-height:1.2;text-align:center;margin:32px 0 28px}
 section{background:var(--panel);padding:20px;margin:16px 0;border-top:3px solid var(--ios);box-shadow:inset 0 30px 50px -40px var(--ios);clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,0 100%)}
 #android{border-color:var(--and);box-shadow:inset 0 30px 50px -40px var(--and)}
 section b{font-size:1.5rem}
@@ -32,8 +30,10 @@ dialog[open]{animation:pop .25s ease-out}
 @keyframes pop{from{transform:scale(.8);opacity:0}}
 details{margin-top:12px}
 details a{display:block;color:var(--ink);padding:6px 0}
-input,select{width:100%;padding:10px;margin:5px 0;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--ios);border-radius:8px}
+input{width:100%;padding:10px;margin:5px 0;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--ios);border-radius:8px}
 progress{width:100%}
+.new{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:99px;background:#ff4f7b;color:#fff;font-size:.85rem;animation:beat 1s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.1)}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tri{display:none}}
 </style>
@@ -41,25 +41,19 @@ progress{width:100%}
 <body>
 <main>
   <header><h1>Delta Download-ios-android</h1><button id="open" hidden>อัปโหลด</button></header>
-  <svg class="logo" viewBox="0 0 200 180" role="img" aria-label="สัญลักษณ์เดลต้า">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7ee8fa"/><stop offset="1" stop-color="#b6f36a"/></linearGradient></defs>
-    <path fill="url(#g)" fill-rule="evenodd" d="M100 8 192 168H8ZM100 68 60 138h80Z"/>
-    <path fill="none" stroke="#eef1ff" stroke-width="2" opacity=".6" d="M100 38 166 153H34Z"/>
-  </svg>
   <h2>เดลต้าล่าสุด<br><span id="main">กำลังโหลด…</span></h2>
   <section id="ios">iOS: <b>-</b><a class="btn off">รับเดลต้า iOS</a><details hidden><summary>เวอร์ชั่นก่อนหน้า</summary><div></div></details></section>
   <section id="android">Android: <b>-</b><a class="btn off">รับเดลต้า Android</a><details hidden><summary>เวอร์ชั่นก่อนหน้า</summary><div></div></details></section>
 </main>
 <dialog id="dlg">
   <form id="form">
-    <select name="platform"><option value="ios">iOS (.ipa)</option><option value="android">Android (.apk)</option></select>
-    <input name="main" placeholder="เวอร์ชั่นเดลต้า" required>
-    <input name="version" placeholder="เวอร์ชั่นของระบบที่เลือก" required>
-    <input name="file" type="file" required>
-    <input id="pw" type="password" placeholder="รหัสผ่านผู้สร้าง" required>
+    <label>เวอร์ชั่น<input name="version" required></label>
+    <label>ไฟล์ iOS (.ipa)<input name="ios" type="file" accept=".ipa"></label>
+    <label>ไฟล์ Android (.apk)<input name="android" type="file" accept=".apk"></label>
+    <input id="pw" type="hidden">
     <progress id="bar" value="0" max="1" hidden></progress>
     <p id="msg"></p>
-    <button id="send">อัปโหลดไฟล์</button>
+    <button id="send">อัปโหลด</button>
     <button type="button" onclick="dlg.close()">ปิด</button>
   </form>
 </dialog>
@@ -88,11 +82,12 @@ async function load() {
     if (!res.ok) throw 0;
     const d = await res.json();
     const newest = Object.values(d).sort((a, b) => b.at.localeCompare(a.at))[0];
-    $('#main').textContent = newest ? 'เวอร์ชั่น ' + newest.main : 'ยังไม่มีไฟล์';
-    // วางจากเก่าไปใหม่ ระบบที่อัปล่าสุดจะขึ้นบนสุด
+    $('#main').textContent = newest ? 'เวอร์ชั่น ' + (newest.main || newest.files[0].version) : 'ยังไม่มีไฟล์';
     for (const p of Object.keys(d).sort((a, b) => d[a].at.localeCompare(d[b].at))) {
       const [top, ...older] = d[p].files;
       $(`#${p} b`).textContent = top.version;
+      $(`#${p} .new`)?.remove();
+      if (top.version === (newest.main || newest.files[0].version)) $(`#${p} b`).insertAdjacentHTML('afterend', '<span class="new">เวอร์ชั่นใหม่!</span>');
       $(`#${p} .btn`).href = top.url;
       $(`#${p} .btn`).classList.remove('off');
       $(`#${p} details`).hidden = !older.length;
@@ -103,7 +98,14 @@ async function load() {
 }
 load();
 fetch('/api/me').then(r => r.json()).then(d => $('#open').hidden = !d.owner);
-$('#open').onclick = () => dlg.showModal();
+$('#open').onclick = async () => {
+  const pw = prompt('ใส่รหัสผ่านผู้สร้าง');
+  if (!pw) return;
+  const res = await fetch('/api/check', { method: 'POST', headers: { 'x-password': pw } });
+  if (!res.ok) return alert((await res.json()).error);
+  $('#pw').value = pw;
+  dlg.showModal();
+};
 $('#form').onsubmit = e => {
   e.preventDefault();
   const x = new XMLHttpRequest();
@@ -117,7 +119,7 @@ $('#form').onsubmit = e => {
   x.onload = () => {
     let r = {};
     try { r = JSON.parse(x.responseText); } catch {}
-    done(r.ok ? 'อัปโหลดแล้ว' : r.error || 'อัปโหลดไม่สำเร็จ');
+    done(r.ok ? 'อัปโหลดแล้ว' : r.error || 'อัปโหลดไม่สำเร็จ (รหัส ' + x.status + ')');
     if (r.ok) load();
   };
   x.onerror = () => done('การเชื่อมต่อหลุด ลองใหม่');
