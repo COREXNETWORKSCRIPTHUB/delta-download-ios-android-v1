@@ -19,7 +19,7 @@ async function gh(path, options = {}) {
     ...options,
     headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', ...options.headers }
   });
-  if (res.status === 404) return null;
+  if (res.status === 404 && (!options.method || options.method === 'GET')) return null;
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text()}`);
   return res.status === 204 ? true : res.json();
 }
@@ -32,9 +32,9 @@ async function latest() {
     const r = await gh(`/releases/tags/${p}`);
     const list = r ? r.assets.sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
     if (list.length) data[p] = {
-      main: r.body,
+      main: (r.body || '').trim(),
       at: list[0].created_at,
-      files: list.map(a => ({ version: a.label || a.name, url: a.browser_download_url }))
+      files: list.map(a => ({ version: a.label || a.name.replace(/\.(ipa|apk)$/i, ''), url: a.browser_download_url }))
     };
   }
   cacheAt = Date.now();
@@ -60,6 +60,8 @@ function guard(req, res, next) {
   }
   next();
 }
+
+app.post('/api/check', guard, (req, res) => res.json({ ok: true }));
 
 const fields = upload.fields([{ name: 'ios', maxCount: 1 }, { name: 'android', maxCount: 1 }]);
 app.post('/api/upload', guard, fields, async (req, res) => {
@@ -87,7 +89,7 @@ app.post('/api/upload', guard, fields, async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     console.error(e);
-    res.status(502).json({ error: 'อัปโหลดไป GitHub ไม่สำเร็จ ดู Logs ใน Render' });
+    res.status(502).json({ error: 'อัปโหลดไม่สำเร็จ: ' + e.message.slice(0, 200) });
   } finally {
     cache = null;
     for (const f of files) fs.unlink(f.path, () => {});
